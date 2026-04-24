@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Torneo Octavos de Final - Interactivo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.4.1/socket.io.min.js"></script>
+    <script src="connection.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #0d0d0d;
+            font-family: Arial, sans-serif;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* ---------------- CONTROLES SUPERIORES ---------------- */
+        .inputFields {
+            width: 100%;
+            padding: 12px 10px;
+            background: rgba(20, 20, 20, 0.95);
+            text-align: center;
+            z-index: 20;
+            border-bottom: 2px solid #333;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .control-group p { margin: 0 0 4px 0; font-size: 12px; color: #ccc; }
+
+        .inputFields input[type="text"], .inputFields select {
+            padding: 8px 12px;
+            font-size: 14px;
+            border-radius: 20px;
+            border: 2px solid #333;
+            background: #000;
+            color: white;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .inputFields input[type="text"]:focus {
+            border-color: #00f2ea;
+        }
+
+        .inputFields button, .inputFields input[type="button"] {
+            padding: 8px 18px;
+            font-size: 14px;
+            border-radius: 20px;
+            border: none;
+            background: linear-gradient(90deg, #ff0050, #00f2ea);
+            color: white;
+            font-weight: 900;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 10px rgba(255, 0, 80, 0.3);
+        }
+        .inputFields button:hover, .inputFields input[type="button"]:hover { 
+            transform: scale(1.05);
+            box-shadow: 0 0 20px rgba(0, 242, 234, 0.5);
+        }
+
+        /* ---------------- DRAGGABLE PANELS ---------------- */
+        .draggable-panel {
+            position: fixed;
+            background: rgba(20, 20, 20, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 15px;
+            border-radius: 12px;
+            border: 2px solid #444;
+            z-index: 1000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            cursor: move;
+            min-width: 180px;
+        }
+
+        .draggable-panel h4 {
+            margin: 0 0 12px 0;
+            text-align: center;
+            color: #00ffcc;
+            font-size: 14px;
+            pointer-events: none;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stats-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .stats-flag {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 1px solid white;
+        }
+
+        .stats-count {
+            margin-left: auto;
+            color: #ff0050;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* ---------------- HISTORICAL PANEL ---------------- */
+        .historical-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 25px;
+            position: relative;
+        }
+
+        .historical-flag {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: 3px solid #00ffcc;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.4);
+            object-fit: cover;
+        }
+
+        .historical-count {
+            background: #ff0050;
+            color: white;
+            padding: 2px 10px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 900;
+            margin-top: -10px;
+            z-index: 5;
+            border: 2px solid white;
+            cursor: pointer;
+        }
+
+        .crown-animate {
+            position: absolute;
+            top: -30px;
+            width: 40px;
+            height: 40px;
+            filter: drop-shadow(0 0 5px gold);
+            animation: crown-rotate 3s linear infinite;
+            z-index: 10;
+        }
+
+        @keyframes crown-rotate {
+            0% { transform: rotateY(0deg); }
+            100% { transform: rotateY(360deg); }
+        }
+
+
+
+        /* ---------------- CONTENEDOR PRINCIPAL Y CANVAS ---------------- */
+        .main-container {
+            width: 700px; /* Tamaño apto para OBS por defecto */
+            max-width: 95vw;
+            margin-top: 30px;
+            border: 3px solid rgba(255, 255, 255, 0.4);
+            border-radius: 12px;
+            resize: both;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            background: #000;
+            display: flex; /* Visible por defecto */
+            flex-direction: column;
+            position: relative;
+        }
+
+        .main-container:fullscreen {
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            border: none !important;
+            border-radius: 0 !important;
+        }
+
+        .main-container:-webkit-full-screen {
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            border: none !important;
+            border-radius: 0 !important;
+        }
+
+        .main-container:fullscreen .canvas-wrapper {
+            max-width: calc((100vh - 140px) * 500 / 320);
+            max-height: calc(100vh - 140px);
+            margin: 0 auto;
+        }
+
+        .main-container:-webkit-full-screen .canvas-wrapper {
+            max-width: calc((100vh - 140px) * 500 / 320);
+            max-height: calc(100vh - 140px);
+            margin: 0 auto;
+        }
+
+        /* Indicador de resize */
+        .main-container::after {
+            content: ''; position: absolute; bottom: 4px; right: 4px; width: 14px; height: 14px;
+            background: linear-gradient(-45deg, transparent 50%, rgba(255, 255, 255, 0.8) 50%);
+            border-radius: 0 0 4px 0; pointer-events: none;
+        }
+
+        /* ---------------- TOP BAR (VS MATCH) ---------------- */
+        #topBar {
+            width: 100%;
+            height: 140px;
+            background: linear-gradient(to right, rgba(0, 0, 40, 0.95), rgba(40, 0, 20, 0.95));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 3px solid #ff0050;
+            box-sizing: border-box;
+            padding: 0 20px;
+        }
+
+        .topBar-flag {
+            width: 120px; height: 120px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 6px solid white;
+            box-shadow: 0 0 25px rgba(255,255,255,0.5);
+            z-index: 5;
+        }
+
+        .topBar-center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 60%;
+        }
+
+        #topTimer {
+            font-size: 50px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            text-shadow: 0 0 15px #00ffcc;
+            margin-bottom: 15px;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        .bars-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            width: 100%;
+            max-width: 450px;
+        }
+
+        .split-bar {
+            flex-grow: 1;
+            height: 24px;
+            background: #111;
+            border-radius: 15px;
+            display: flex;
+            overflow: hidden;
+            border: 3px solid white;
+            box-shadow: 0 0 15px rgba(0,0,0,0.7);
+        }
+
+        .blue-fill { width: 50%; background: linear-gradient(90deg, #0055ff, #00f2ea); transition: width 0.3s ease-out; }
+        .pink-fill { width: 50%; background: linear-gradient(90deg, #ff0050, #ff0033); transition: width 0.3s ease-out; }
+
+        .score-text { font-size: 28px; font-weight: 900; width: 60px; text-align: center; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+
+        .canvas-wrapper {
+            width: 100%;
+            aspect-ratio: 500 / 320; /* Mantiene la proporción estricta */
+        }
+        
+        #gameCanvas {
+            width: 100%; height: 100%; display: block;
+            background: radial-gradient(circle at center, #2e7d32 0%, #1b5e20 60%, #0d3b10 100%);
+            cursor: pointer;
+        }
+
+        /* ---------------- GIFT CAROUSEL ---------------- */
+        .gift-carousel {
+            width: 140px;
+            height: 48px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 24px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            position: relative;
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+        }
+
+        .carousel-track {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0 10px;
+            width: max-content;
+        }
+
+        .carousel-track img {
+            height: 32px;
+            width: auto;
+            object-fit: contain;
+            filter: drop-shadow(0 0 5px rgba(255,255,255,0.3));
+        }
+
+        .marquee-L { animation: scrollL 6s linear infinite; }
+        .marquee-R { animation: scrollR 6s linear infinite; }
+
+        @keyframes scrollL {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+
+        @keyframes scrollR {
+            0% { transform: translateX(-50%); }
+            100% { transform: translateX(0); }
+        }
+
+        .carousel-track img {
+            height: 32px;
+            width: 35px; /* Fixed width for seamless looping */
+            object-fit: contain;
+            filter: drop-shadow(0 0 5px rgba(255,255,255,0.3));
+        }
+
+        /* ---------------- JOIN NOTIFICATION ---------------- */
+        .join-bubble {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) scale(0);
+            background: white;
+            color: #333;
+            padding: 8px 24px;
+            border-radius: 30px;
+            font-weight: 900;
+            font-size: 14px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            z-index: 500;
+            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 2px solid #00ffcc;
+        }
+
+        .join-bubble.show {
+            transform: translateX(-50%) scale(1);
+        }
+
+        .join-bubble b { color: #ff0050; }
+
+        /* ---------------- FLAG BLINK ANIMATION ---------------- */
+        @keyframes blinkRed {
+            0% { box-shadow: 0 0 25px rgba(255,255,255,0.5); border-color: white; }
+            50% { box-shadow: 0 0 50px #ff0000, 0 0 80px #ff0000; border-color: #ff0000; transform: scale(1.05); }
+            100% { box-shadow: 0 0 25px rgba(255,255,255,0.5); border-color: white; transform: scale(1); }
+        }
+
+        .blink-flag {
+            animation: blinkRed 0.5s ease-in-out infinite;
+        }
+
+        /* ---------------- TAPTAP PROMO ---------------- */
+        .taptap-promo {
+            position: absolute;
+            bottom: 80px; /* Arriba de la burbuja de unión */
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            opacity: 0;
+            color: #ff0050;
+            font-weight: 900;
+            font-size: 22px;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8), 2px 2px 0 #000;
+            white-space: nowrap;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            z-index: 600;
+        }
+
+        .taptap-promo.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .heart-particle {
+            position: absolute;
+            color: #ff0050;
+            font-size: 16px;
+            pointer-events: none;
+            animation: floatHeart 2s ease-out forwards;
+        }
+
+        @keyframes floatHeart {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(1.5); opacity: 0; }
+        }
+
+        /* ---------------- FLOATING PROFILES ---------------- */
+        .floating-profile {
+            position: absolute;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background-size: cover;
+            background-position: center;
+            background-color: #333;
+            border: 3px solid white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            pointer-events: none;
+            z-index: 400; /* Sobre el canvas pero debajo de notificaciones */
+            animation: floatProfile 4s ease-in-out forwards;
+        }
+
+        .border-blue { border-color: #00aaff; box-shadow: 0 0 15px #00aaff; }
+        .border-pink { border-color: #ff007f; box-shadow: 0 0 15px #ff007f; }
+
+        @keyframes floatProfile {
+            0% { transform: translate(0, 0) scale(0.5); opacity: 0; }
+            15% { transform: translate(calc(var(--tx) * 0.15), calc(var(--ty) * 0.15)) scale(1.2); opacity: 1; }
+            80% { opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(1); opacity: 0; }
+        }
+    </style>
+</head>
+
+<body>
+
+
+
+    <!-- OPCIONES LATERALES (ARRASTRABLES) -->
+    <div id="bgPanel" class="draggable-panel" style="right: 10px; top: 150px;">
+        <button id="addTimeBtn" style="margin-bottom: 12px; width: 100%; height: 40px; background: linear-gradient(135deg, #ffd700, #ffa500); color: black; font-weight: 900; border-radius: 20px; border: 2px solid white; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3); transition: all 0.2s;">+20 SEGUNDOS ⏱️</button>
+        <h4>Fondo Canvas</h4>
+        <input type="file" id="bgImageInput" accept="image/*" style="width: 150px; font-size: 11px; cursor: pointer;">
+        <p style="font-size: 10px; color: #aaa; margin-top: 5px; text-align: center;">Selecciona una imagen<br>desde tu escritorio.</p>
+    </div>
+
+    <div id="historicalPanel" class="draggable-panel" style="left: 10px; top: 150px; min-width: 120px;">
+        <h4>🏆 TOP HISTORICO</h4>
+        <div id="historicalContent" style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
+            <div style="text-align: center; color: #555; font-size: 12px;">Sin copas</div>
+        </div>
+    </div>
+
+    <div id="statsPanel" class="draggable-panel" style="right: 10px; top: 320px;">
+        <h4>⚽ LAS CABRAS</h4>
+        <div id="statsContent">
+            <div style="text-align: center; color: #555; font-size: 12px;">Sin datos aún</div>
+        </div>
+    </div>
+
+    <!-- CONTROLES COMANDOS OBS -->
+    <div class="inputFields">
+        <div class="control-group">
+            <p>Conectar TikTok</p>
+            <div>
+                <input type="text" id="uniqueIdInput" placeholder="@usuario">
+                <input type="button" id="connectButton" value="Conectar">
+                <input type="button" id="connectTikFinity" value="TikFinity App" style="background: linear-gradient(90deg, #6200ea, #03dac6); margin-left: 5px;">
+            </div>
+            <span id="stateText" style="font-size:11px; margin-top:2px;">Desconectado</span>
+        </div>
+
+        <div class="control-group">
+            <p>Reloj Partida</p>
+            <div>
+                <select id="timerOptions">
+                    <option value="120">2 min</option>
+                    <option value="180">3 min</option>
+                    <option value="300">5 min</option>
+                    <option value="600">10 min</option>
+                    <option value="900">15 min</option>
+                </select>
+                <button id="startTimerBtn">Iniciar</button>
+            </div>
+        </div>
+
+
+
+        <div class="control-group">
+            <p>Gestión</p>
+            <div style="display: flex; gap: 5px;">
+                <input type="button" id="resetStatsBtn" value="Borrar Récords" style="background: #ff3333;">
+                <button id="fullscreenBtn" title="Pantalla Completa" style="padding: 8px 12px; font-size: 16px; border-radius: 20px; border: none; background: #333; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center;">🔲</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR REDIMENSIONABLE (OBS READY) -->
+    <div class="main-container" id="mainGameContainer">
+        <!-- BARRA SUPERIOR MATCH ACTIVO -->
+        <div id="topBar">
+            <img id="flagLeft" src="" class="topBar-flag" style="border-color: #00aaff;">
+            <div class="topBar-center">
+                <div style="display: flex; align-items: center; gap: 20px;">
+                    <div id="carouselL" class="gift-carousel"></div>
+                    <div id="topTimer">00:00</div>
+                    <div id="carouselR" class="gift-carousel"></div>
+                </div>
+                <div class="bars-container">
+                    <div id="scoreL" class="score-text" style="color: #00aaff;">0</div>
+                    <div class="split-bar">
+                        <div id="blueBar" class="blue-fill"></div>
+                        <div id="pinkBar" class="pink-fill"></div>
+                    </div>
+                    <div id="scoreR" class="score-text" style="color: #ff007f;">0</div>
+                </div>
+            </div>
+            <img id="flagRight" src="" class="topBar-flag" style="border-color: #ff007f;">
+        </div>
+
+        <!-- CANVAS TORNEO -->
+        <div class="canvas-wrapper" style="position: relative;">
+            <canvas id="gameCanvas" width="500" height="320"></canvas>
+            <canvas id="fireworksCanvas" width="500" height="320" style="position: absolute; top: 0; left: 0; pointer-events: none;"></canvas>
+            
+            <!-- PROMOCIÓN TAP TAP -->
+            <div id="tapTapPromo" class="taptap-promo">TAP TAP ❤️❤️❤️</div>
+
+            <!-- BURBUJA DE NOTIFICACIÓN DE UNIÓN -->
+            <div id="joinNotification" class="join-bubble">
+                <span id="joinNotifText">Usuario se unió a país</span>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        const userCountries = {};
+
+        /* ==================================================== 
+           LOGICA DEL CANVAS Y EMPUJES
+           ==================================================== */
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        let pushCounter = 0; // -20 a 20
+        let wallX = canvas.width / 2;
+        let targetWallX = canvas.width / 2;
+        
+        let pendingPushesL = 0;
+        let pendingPushesR = 0;
+        
+        let pushAnimL = 0;
+        let pushAnimR = 0;
+
+        let pointsL = 0; // Azul
+        let pointsR = 0; // Rosa
+        let isRaceActive = true; 
+
+        // Rostros
+        let lastLeftPfp = null;
+        let lastRightPfp = null;
+
+        let profileImages = {}; // Cache de imagenes
+
+        function loadProfileImage(url, side) {
+            if (!url) return;
+            if (profileImages[url]) {
+                if (side === 'left') lastLeftPfp = profileImages[url];
+                if (side === 'right') lastRightPfp = profileImages[url];
+                return;
+            }
+            const img = new Image();
+            img.crossOrigin = "Anonymous";
+            img.src = url;
+            img.onload = () => {
+                profileImages[url] = img;
+                if (side === 'left') lastLeftPfp = img;
+                if (side === 'right') lastRightPfp = img;
+                updateTopBar();
+            };
+        }
+
+        // Clip circular
+        function drawCircleImage(ctx, image, cx, cy, radius, borderColor) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+            ctx.drawImage(image, cx - radius, cy - radius, radius * 2, radius * 2);
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = borderColor;
+            ctx.stroke();
+        }
+
+        function drawSolidCircle(ctx, cx, cy, radius, color) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "white";
+            ctx.stroke();
+        }
+
+        function drawPushBattle() {
+            // Procesar empujes progresivos
+            if (pendingPushesL > 0) {
+                let p = Math.min(pendingPushesL, Math.max(1, Math.floor(pendingPushesL / 30)));
+                pendingPushesL -= p;
+                pushCounter += p;
+                if (pushAnimL < 10) pushAnimL = 25;
+            }
+            if (pendingPushesR > 0) {
+                let p = Math.min(pendingPushesR, Math.max(1, Math.floor(pendingPushesR / 30)));
+                pendingPushesR -= p;
+                pushCounter -= p;
+                if (pushAnimR < 10) pushAnimR = 25;
+            }
+
+            let goalScored = false;
+            while (pushCounter >= 20) {
+                pointsL += 1;
+                pushCounter -= 20;
+                triggerSerpentina('left');
+                goalScored = true;
+            }
+            while (pushCounter <= -20) {
+                pointsR += 1;
+                pushCounter += 20;
+                triggerSerpentina('right');
+                goalScored = true;
+            }
+            if (goalScored) updateTopBar();
+
+            let percent = (pushCounter + 20) / 40; 
+            targetWallX = percent * canvas.width;
+
+            // Animacion suave de la pared
+            wallX += (targetWallX - wallX) * 0.1;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Fondo Azul (Izquierda)
+            ctx.fillStyle = "#00aaff"; // Azul
+            ctx.fillRect(0, 0, wallX, canvas.height);
+
+            // Fondo Rosa (Derecha)
+            ctx.fillStyle = "#ff007f"; // Rosa
+            ctx.fillRect(wallX, 0, canvas.width - wallX, canvas.height);
+
+            // Pared Blanca
+            ctx.fillStyle = "white";
+            ctx.fillRect(wallX - 5, 0, 10, canvas.height);
+
+            // Dibujar Personajes
+            pushAnimL *= 0.8;
+            pushAnimR *= 0.8;
+
+            // Izquierda (Azul)
+            let leftCharX = wallX - 45 + pushAnimL;
+            let charY = canvas.height / 2 - 20;
+            let headRadius = 25;
+
+            // Piernas Izquierda
+            ctx.beginPath();
+            ctx.moveTo(leftCharX - 5, charY + headRadius + 50);
+            ctx.lineTo(leftCharX - 15, charY + headRadius + 85);
+            ctx.moveTo(leftCharX + 5, charY + headRadius + 50);
+            ctx.lineTo(leftCharX + 15, charY + headRadius + 85);
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = "rgba(0, 0, 0, 0.8)";
+            ctx.stroke();
+
+            // Cuerpo Izquierda
+            ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+            ctx.beginPath();
+            ctx.roundRect(leftCharX - 15, charY + headRadius, 30, 55, 10);
+            ctx.fill();
+            // Brazo empujando Izquierda
+            ctx.beginPath();
+            ctx.moveTo(leftCharX, charY + headRadius + 15);
+            ctx.lineTo(wallX - 5, charY + headRadius + 20);
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = "rgba(0, 0, 0, 0.8)";
+            ctx.stroke();
+
+            // Rostro Izquierda
+            if (lastLeftPfp) {
+                drawCircleImage(ctx, lastLeftPfp, leftCharX, charY, headRadius, "white");
+            } else {
+                drawSolidCircle(ctx, leftCharX, charY, headRadius, "#00aaff");
+            }
+
+
+            // Derecha (Rosa)
+            let rightCharX = wallX + 45 - pushAnimR;
+            
+            // Piernas Derecha
+            ctx.beginPath();
+            ctx.moveTo(rightCharX - 5, charY + headRadius + 50);
+            ctx.lineTo(rightCharX - 15, charY + headRadius + 85);
+            ctx.moveTo(rightCharX + 5, charY + headRadius + 50);
+            ctx.lineTo(rightCharX + 15, charY + headRadius + 85);
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.stroke();
+
+            // Cuerpo Derecha
+            ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.beginPath();
+            ctx.roundRect(rightCharX - 15, charY + headRadius, 30, 55, 10);
+            ctx.fill();
+            // Brazo empujando Derecha
+            ctx.beginPath();
+            ctx.moveTo(rightCharX, charY + headRadius + 15);
+            ctx.lineTo(wallX + 5, charY + headRadius + 20);
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.stroke();
+
+            // Rostro Derecha
+            if (lastRightPfp) {
+                drawCircleImage(ctx, lastRightPfp, rightCharX, charY, headRadius, "white");
+            } else {
+                drawSolidCircle(ctx, rightCharX, charY, headRadius, "#ff007f");
+            }
+
+            requestAnimationFrame(drawPushBattle);
+        }
+
+        // Iniciar loop de render
+        drawPushBattle();
+
+        function updateTopBar() {
+            const flagLeft = document.getElementById("flagLeft");
+            const flagRight = document.getElementById("flagRight");
+            
+            if (lastLeftPfp) {
+                flagLeft.src = lastLeftPfp.src;
+            } else {
+                flagLeft.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><circle cx='80' cy='80' r='80' fill='%2300aaff'/></svg>";
+            }
+
+            if (lastRightPfp) {
+                flagRight.src = lastRightPfp.src;
+            } else {
+                flagRight.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><circle cx='80' cy='80' r='80' fill='%23ff007f'/></svg>";
+            }
+
+            let total = pointsL + pointsR;
+            let pctL = total === 0 ? 50 : (pointsL / total) * 100;
+            let pctR = 100 - pctL;
+
+            document.getElementById("blueBar").style.width = pctL + "%";
+            document.getElementById("pinkBar").style.width = pctR + "%";
+            document.getElementById("scoreL").innerText = pointsL;
+            document.getElementById("scoreR").innerText = pointsR;
+        }
+
+        function addPush(side, amount) {
+            if (side === 'left') {
+                pendingPushesL += amount;
+            } else {
+                pendingPushesR += amount;
+            }
+        }
+
+        /* ==================================================== 
+           LOGICA DE ARRASTRE Y ESTADISTICAS
+           ==================================================== */
+        function makeDraggable(el) {
+            if(!el) return;
+            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            el.onmousedown = (e) => {
+                e = e || window.event;
+                if(e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+                e.preventDefault();
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                document.onmouseup = () => {
+                    document.onmouseup = null;
+                    document.onmousemove = null;
+                };
+                document.onmousemove = (e) => {
+                    e = e || window.event;
+                    e.preventDefault();
+                    pos1 = pos3 - e.clientX;
+                    pos2 = pos4 - e.clientY;
+                    pos3 = e.clientX;
+                    pos4 = e.clientY;
+                    el.style.top = (el.offsetTop - pos2) + "px";
+                    el.style.left = (el.offsetLeft - pos1) + "px";
+                };
+            };
+        }
+
+        let historicalWins = JSON.parse(localStorage.getItem('historicalWinsBoyVsGirl')) || {};
+        let tournamentStats = JSON.parse(localStorage.getItem('tournamentStatsBoyVsGirl')) || { leaders: {} };
+        let userLikes = {};
+
+        function updateHistoricalUI() {
+            const histContent = document.getElementById("historicalContent");
+            if(!histContent) return;
+            
+            let codes = Object.keys(historicalWins).sort((a,b) => historicalWins[b] - historicalWins[a]);
+            
+            if(codes.length === 0) {
+                histContent.innerHTML = '<div style="text-align: center; color: #555; font-size: 12px;">Sin copas</div>';
+                return;
+            }
+
+            histContent.innerHTML = codes.map((code, index) => `
+                <div class="historical-item">
+                    ${index === 0 ? '<img src="https://cdn-icons-png.flaticon.com/512/6941/6941697.png" class="crown-animate">' : ''}
+                    <div style="width:60px; height:60px; border-radius:50%; background-color:${code === 'Rosa' ? '#ff007f' : '#00aaff'}; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; font-size:16px; border:3px solid #00ffcc;">${code}</div>
+                    <span class="historical-count" onclick="editHistorical('${code}')">${historicalWins[code]}</span>
+                </div>
+            `).join('');
+        }
+
+        function editHistorical(code) {
+            let newVal = prompt(`Copas para ${code}:`, historicalWins[code]);
+            if (newVal !== null) {
+                historicalWins[code] = parseInt(newVal) || 0;
+                localStorage.setItem('historicalWinsBoyVsGirl', JSON.stringify(historicalWins));
+                updateHistoricalUI();
+            }
+        }
+
+        document.getElementById("historicalPanel").oncontextmenu = (e) => {
+            e.preventDefault();
+            if(confirm("¿Seguro que quieres borrar TODO el historial de copas?")) {
+                historicalWins = {};
+                localStorage.removeItem('historicalWinsBoyVsGirl');
+                updateHistoricalUI();
+            }
+        };
+
+        function recordWin(team, isCup) {
+            if(!team) return;
+            if(isCup) {
+                historicalWins[team] = (historicalWins[team] || 0) + 1;
+                localStorage.setItem('historicalWinsBoyVsGirl', JSON.stringify(historicalWins));
+                updateHistoricalUI();
+            }
+        }
+
+        function trackUserPoints(username, team, points) {
+            if (!tournamentStats.leaders[username]) {
+                tournamentStats.leaders[username] = { points: 0, team: team };
+            }
+            tournamentStats.leaders[username].points += points;
+            tournamentStats.leaders[username].team = team; 
+            updateStatsUI();
+        }
+
+        function updateStatsUI() {
+            const statsContent = document.getElementById("statsContent");
+            if(!statsContent) return;
+            
+            let leaders = Object.entries(tournamentStats.leaders)
+                        .sort((a,b) => b[1].points - a[1].points)
+                        .slice(0, 10); // Top 10
+            
+            if(leaders.length === 0) {
+                statsContent.innerHTML = '<div style="text-align: center; color: #555; font-size: 12px;">Sin datos aún</div>';
+                localStorage.setItem('tournamentStatsBoyVsGirl', JSON.stringify(tournamentStats));
+                return;
+            }
+
+            statsContent.innerHTML = leaders.map(([user, data]) => `
+                <div class="stats-item">
+                    <div style="width:20px; height:20px; border-radius:50%; background-color:${data.team === 'Rosa' ? '#ff007f' : '#00aaff'}; border:1px solid #444;"></div>
+                    <span style="font-size:12px; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${user}</span>
+                    <span class="stats-count">${data.points.toLocaleString()} ⚽</span>
+                </div>
+            `).join('');
+            localStorage.setItem('tournamentStatsBoyVsGirl', JSON.stringify(tournamentStats));
+        }
+
+        // Iniciar carruseles y estadísticas al cargar
+        window.onload = () => {
+            initCarousels();
+            makeDraggable(document.getElementById("bgPanel"));
+            makeDraggable(document.getElementById("statsPanel"));
+            makeDraggable(document.getElementById("historicalPanel"));
+            updateStatsUI();
+            updateHistoricalUI();
+            updateTopBar();
+            targetWallX = canvas.width / 2;
+        };
+
+        /* ==================================================== 
+           RELÓJ (TIMER) Y AVANCE AUTOMÁTICO
+           ==================================================== */
+        let timerInt = null;
+        let timeLeft = 0;
+        let timerDelay = 1000;
+
+        document.getElementById("startTimerBtn").onclick = function() {
+            clearTimeout(timerInt);
+            timeLeft = parseInt(document.getElementById("timerOptions").value);
+            isRaceActive = true;
+            timerDelay = 1000;
+            userLikes = {}; // Reiniciar likes para el nuevo partido
+            document.getElementById("topTimer").style.color = "white";
+            updateTimerUI();
+            runTimerCycle();
+        };
+
+        function runTimerCycle() {
+            timerInt = setTimeout(() => {
+                if (timeLeft > 0) {
+                    timeLeft--;
+                }
+                
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    handleMatchFinished();
+                    return;
+                }
+
+                // Si quedan 10 segundos, relentizar el tiempo (snipe time) y parpadear en rojo
+                if (timeLeft <= 10) {
+                    document.getElementById("topTimer").style.color = "#ff3333";
+                    timerDelay = 1800; // Hace que 1 segundo del reloj tome 1.8 seg reales
+                } else {
+                    document.getElementById("topTimer").style.color = "white";
+                    timerDelay = 1000;
+                }
+
+                updateTimerUI();
+                runTimerCycle(); // loop
+            }, timerDelay);
+        }
+
+        function handleMatchFinished() {
+            // 1. Decidir el ganador
+            let winner = null;
+            if (pointsL > pointsR) winner = 'Azul';
+            else if (pointsR > pointsL) winner = 'Rosa';
+            
+            if (winner) {
+                recordWin(winner, true);
+            }
+
+            document.getElementById("topTimer").innerText = "FINAL";
+            document.getElementById("topTimer").style.color = "#00ffcc";
+            
+            // Auto seleccionar el siguiente partido que esté listo (Ya no hay)
+        }
+
+        function updateTimerUI() {
+            let m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            let s = (timeLeft % 60).toString().padStart(2, '0');
+            document.getElementById("topTimer").innerText = `${m}:${s}`;
+        }
+        
+        // Poner estado inicial texto
+        updateTimerUI();
+
+
+        /* ==================================================== 
+           GOLES Y ANIMACIONES DE SERPENTINAS
+           ==================================================== */
+        document.addEventListener("keydown", e => {
+            if (e.key === "1") addPush('left', 1); // Azul (1)
+            if (e.key === "2") addPush('right', 1); // Rosa (2)
+            if (e.key === "3") addPush('left', 100); // Gorra Azul (100)
+            if (e.key === "4") addPush('right', 100); // Sombrero Rosa (100)
+        });
+
+        function triggerSerpentina(side) {
+            let flagId = side === 'left' ? "flagLeft" : "flagRight";
+            let img = document.getElementById(flagId);
+            if(!img) return;
+            let rect = img.getBoundingClientRect();
+            
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            const colors = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff00ff", "#00ffff", "#ffffff", "#00ffcc"];
+            
+            for(let i=0; i<50; i++) {
+                let confetti = document.createElement("div");
+                confetti.style.position = "fixed";
+                confetti.style.left = centerX + "px";
+                confetti.style.top = centerY + "px";
+                confetti.style.width = Math.random() * 6 + 4 + "px";
+                confetti.style.height = Math.random() * 12 + 4 + "px";
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.zIndex = "9999";
+                confetti.style.pointerEvents = "none";
+                confetti.style.borderRadius = "2px";
+                document.body.appendChild(confetti);
+                
+                let angle = Math.random() * Math.PI * 2;
+                let dist = Math.random() * 200 + 50; 
+                let duration = Math.random() * 0.6 + 0.4;
+                
+                let tx = Math.cos(angle) * dist;
+                let ty = Math.sin(angle) * dist - 80;
+                
+                confetti.animate([
+                    { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
+                    { transform: `translate(${tx}px, ${ty}px) rotate(${Math.random() * 720}deg) scale(0)`, opacity: 0 }
+                ], {
+                    duration: duration * 1000,
+                    easing: 'cubic-bezier(.25,.8,.25,1)',
+                    fill: 'forwards'
+                });
+                
+                setTimeout(() => confetti.remove(), duration * 1000);
+            }
+        }
+
+        /* FUEGOS ARTIFICIALES (MODO CELEBRACIÓN "W") */
+        const fwCanvas = document.getElementById("fireworksCanvas");
+        const fwCtx = fwCanvas.getContext("2d");
+        let fireworks = [];
+        let fwParticles = [];
+        let fwActive = false;
+        let fwLoopActive = false;
+
+        function shootFirework() {
+            fireworks.push({
+                x: Math.random() * fwCanvas.width,
+                y: fwCanvas.height,
+                targetY: Math.random() * (fwCanvas.height / 2),
+                color: `hsl(${Math.random() * 360}, 100%, 60%)`,
+                speed: Math.random() * 3 + 3
+            });
+        }
+
+        function explodeFirework(fw) {
+            for (let i = 0; i < 30; i++) {
+                let angle = Math.random() * Math.PI * 2;
+                let speed = Math.random() * 3 + 1;
+                fwParticles.push({
+                    x: fw.x,
+                    y: fw.y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color: fw.color,
+                    alpha: 1,
+                    life: Math.random() * 30 + 30
+                });
+            }
+        }
+
+        function updateFireworks() {
+            fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+            
+            if (!fwActive && fireworks.length === 0 && fwParticles.length === 0) {
+                fwLoopActive = false;
+                return;
+            }
+
+            if (fwActive && Math.random() < 0.1) shootFirework();
+
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                let fw = fireworks[i];
+                fw.y -= fw.speed;
+                
+                fwCtx.fillStyle = fw.color;
+                fwCtx.beginPath();
+                fwCtx.arc(fw.x, fw.y, 2, 0, Math.PI * 2);
+                fwCtx.fill();
+
+                if (fw.y <= fw.targetY) {
+                    explodeFirework(fw);
+                    fireworks.splice(i, 1);
+                }
+            }
+
+            for (let i = fwParticles.length - 1; i >= 0; i--) {
+                let p = fwParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 1 / p.life;
+                p.vy += 0.05; // gravity
+
+                if (p.alpha <= 0) {
+                    fwParticles.splice(i, 1);
+                } else {
+                    fwCtx.globalAlpha = p.alpha;
+                    fwCtx.fillStyle = p.color;
+                    fwCtx.beginPath();
+                    fwCtx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+                    fwCtx.fill();
+                    fwCtx.globalAlpha = 1;
+                }
+            }
+
+            requestAnimationFrame(updateFireworks);
+        }
+
+
+        /* ==================================================== 
+           CONEXIÓN TIKTOK / TIKFINITY
+           ==================================================== */
+        let backendUrl = "https://tiktok-chat-reader-nh9k.onrender.com";
+        
+        // Auto-detección de servidor local para mayor estabilidad
+        if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+            backendUrl = window.location.protocol + "//" + window.location.hostname + ":8081";
+            console.log("Usando backend local:", backendUrl);
+        }
+
+        let connection = new TikTokIOConnection(backendUrl);
+
+        $("#connectButton").click(() => {
+            let user = $("#uniqueIdInput").val().trim().replace("@", "");
+            if(!user) return;
+            $("#stateText").html("Conectando...");
+            connection.connect(user).then(s => $("#stateText").html(`Conectado → ${s.roomId}`))
+                                    .catch(e => $("#stateText").html("Error: " + e));
+        });
+        
+        $("#uniqueIdInput").on("keyup", e => { if (e.key === "Enter") $("#connectButton").click(); });
+
+        // TIKFINITY DESKTOP SUPPORT
+        // TIKFINITY DESKTOP SUPPORT (With Auto-Reconnect)
+        let tikFinityWs = null;
+        let tikFinityEnabled = false;
+
+        function connectTikFinity() {
+            if (!tikFinityEnabled) return;
+
+            $("#stateText").html("Conectando TikFinity...");
+            
+            try {
+                tikFinityWs = new WebSocket("ws://localhost:21213/");
+                
+                tikFinityWs.onopen = () => {
+                    $("#stateText").html("<b style='color:#03dac6'>TikFinity APP Activa</b>");
+                    console.log("TikFinity WebSocket conectado.");
+                };
+
+                tikFinityWs.onclose = () => {
+                    if (tikFinityEnabled) {
+                        $("#stateText").html("<span style='color:orange'>TikFinity Reconectando...</span>");
+                        setTimeout(connectTikFinity, 5000);
+                    } else {
+                        $("#stateText").html("TikFinity Desconectado");
+                    }
+                };
+
+                tikFinityWs.onerror = () => {
+                    console.warn("Error en WebSocket de TikFinity. ¿Está abierta la app?");
+                    tikFinityWs.close();
+                };
+
+                tikFinityWs.onmessage = (e) => {
+                    try {
+                        let parsed = JSON.parse(e.data);
+                        let event = parsed.event || parsed.type || "";
+                        let data = parsed.data || parsed;
+
+                        if (!data.comment && data.text) data.comment = data.text;
+                        if (!data.uniqueId && data.nickname) data.uniqueId = data.nickname;
+
+                        if (event === "chat" || event === "chatMessage" || event === "ChatMessage") {
+                            handleChat(data);
+                        } else if (event === "gift" || event === "Gift") {
+                            handleGift(data);
+                        } else if (event === "like" || event === "Like") {
+                            handleLike(data);
+                        }
+                    } catch (err) {
+                        console.error("Error parseando TikFinity:", err);
+                    }
+                };
+            } catch(e) {
+                console.error("Error al iniciar WebSocket:", e);
+                setTimeout(connectTikFinity, 5000);
+            }
+        }
+
+        $("#connectTikFinity").click(() => {
+            if (tikFinityEnabled) {
+                tikFinityEnabled = false;
+                if (tikFinityWs) tikFinityWs.close();
+                $("#stateText").html("TikFinity Detenido");
+            } else {
+                tikFinityEnabled = true;
+                connectTikFinity();
+            }
+        });
+
+        // CENTRALIZAR LISTENERS DE CONEXIÓN STANDARD
+        connection.on("chat", data => handleChat(data));
+        connection.on("gift", data => handleGift(data));
+        connection.on("like", data => handleLike(data));
+
+        /* ==================================================== 
+           Manejadores Maestros de Eventos
+           ==================================================== */
+
+        function handleChat(data) {
+            let comment = data.comment.toLowerCase().trim();
+            let side = null;
+
+            if (comment === "1" || comment.includes("azul") || comment.includes("niño") || comment.includes("boy")) {
+                side = "Azul";
+            } else if (comment === "2" || comment.includes("rosa") || comment.includes("niña") || comment.includes("girl")) {
+                side = "Rosa";
+            }
+            
+            if (side) {
+                let username = data.uniqueId;
+                userCountries[username] = side;
+                showJoinNotification(username, side);
+                spawnProfileCircle(data.profilePictureUrl, side);
+            }
+        }
+
+        function spawnProfileCircle(profileUrl, side) {
+            const container = document.querySelector('.canvas-wrapper');
+            if (!container) return;
+            
+            const circle = document.createElement("div");
+            circle.className = "floating-profile";
+            
+            if (profileUrl) {
+                circle.style.backgroundImage = `url(${profileUrl})`;
+            }
+            
+            let isLeft = (side === "Azul");
+            circle.classList.add(isLeft ? "border-blue" : "border-pink");
+            
+            // Lado izquierdo (10-40%), Lado derecho (60-90%)
+            let startX = isLeft ? (Math.random() * 30 + 10) : (Math.random() * 30 + 60);
+            circle.style.left = startX + "%";
+            circle.style.bottom = "-50px"; 
+            
+            // Movimiento hacia arriba y leve desvío horizontal
+            let tx = (Math.random() * 80 - 40) + "px"; 
+            let ty = "-" + (Math.random() * 150 + 350) + "px"; 
+            
+            circle.style.setProperty("--tx", tx);
+            circle.style.setProperty("--ty", ty);
+            
+            container.appendChild(circle);
+            
+            setTimeout(() => circle.remove(), 4000);
+        }
+
+        const giftMapL = {
+            5655: 1,    // rose
+            8913: 10,   // rosa
+            5879: 30,   // rosquilla
+            6104: 100,  // gorra
+            5586: 300,  // corazones
+            11046: 1000, // galaxia
+            6646: 5000  // gatito
+        };
+
+        const giftMapR = {
+            5269: 1,    // tiktok
+            9947: 10,   // collar
+            14488: 30,  // capibara
+            6427: 100,  // sombrero
+            5509: 300,  // gafas
+            5978: 1000, // tren
+            5767: 5000  // jetprivado
+        };
+
+        const clickAudio = new Audio('click.mp3');
+        const pointAudio = new Audio('point.mp3');
+        const turboAudio = new Audio('turbo.mp3');
+        const giftProgress = {};
+        const processedMsgIds = new Set();
+        let lastEffectTime = 0;
+
+        function handleGift(data) {
+            
+
+            // Deduplicación por msgId para evitar doble conteo (TikFinity + Nativo)
+            if (data.msgId) {
+                if (processedMsgIds.has(data.msgId)) return;
+                processedMsgIds.add(data.msgId);
+                // Mantener el Set pequeño para evitar fugas de memoria
+                if (processedMsgIds.size > 500) {
+                    const firstItem = processedMsgIds.values().next().value;
+                    processedMsgIds.delete(firstItem);
+                }
+            }
+
+            const giftId = Number(data.giftId);
+            const username = data.uniqueId;
+            const repeatCountRaw = Number(data.repeatCount);
+            const repeatCount = Number.isFinite(repeatCountRaw) && repeatCountRaw > 0 ? repeatCountRaw : 1;
+
+            // Identificar puntos por ID
+            let pointsPerGift = 0;
+            let side = null;
+
+            if (giftMapL[giftId]) {
+                pointsPerGift = giftMapL[giftId];
+                side = 'left';
+            } else if (giftMapR[giftId]) {
+                pointsPerGift = giftMapR[giftId];
+                side = 'right';
+            }
+
+            if (!side || pointsPerGift === 0) return;
+
+            const key = `${username}:${giftId}`;
+            let previousCount = giftProgress[key] || 0;
+
+            // CRÍTICO: Si el repeatCount es 1 o menor al previo, es un regalo nuevo o ráfaga reiniciada.
+            // Esto soluciona que "el sombrero deje de contar" después del primer envío.
+            if (repeatCount === 1 || repeatCount < previousCount) {
+                previousCount = 0;
+            }
+
+            const deltaCount = repeatCount - previousCount;
+
+            if (deltaCount > 0) {
+                const totalPointsToAdd = deltaCount * pointsPerGift;
+                
+                // Actualizar foto de perfil
+                if (data.profilePictureUrl) {
+                    loadProfileImage(data.profilePictureUrl, side);
+                }
+
+                addPush(side, totalPointsToAdd);
+
+                // Rastreo de Goleadores (Nombre, Equipo, Goles)
+                let userTeam = userCountries[username] || (side === 'left' ? 'Rosa' : 'Azul');
+                trackUserPoints(username, userTeam, totalPointsToAdd);
+
+                updateTopBar();
+
+                // Optimización: Solo disparar efectos visuales/audio pesados a un ritmo razonable
+                // para evitar que el navegador se trabe y pierda otros regalos cuando hay muchos usuarios.
+                const now = Date.now();
+                if (now - lastEffectTime > 100 || pointsPerGift >= 100) {
+                    triggerSerpentina(side);
+                    
+                    if (pointsPerGift >= 1000) {
+                        turboAudio.play().catch(e => {});
+                    } else if (pointsPerGift >= 30) {
+                        pointAudio.play().catch(e => {});
+                    } else {
+                        clickAudio.play().catch(e => {});
+                    }
+                    
+                    lastEffectTime = now;
+                }
+                
+                // Actualizar progreso de la ráfaga
+                giftProgress[key] = repeatCount;
+            }
+
+            // Al finalizar la ráfaga o si es regalo único, limpiar para permitir repeticiones
+            if (data.repeatEnd || repeatCount === 1) {
+                delete giftProgress[key];
+            }
+        }
+
+        function handleLike(data) {
+            let username = data.uniqueId;
+            let joinedTeam = userCountries[username];
+
+            if (joinedTeam) {
+                let totalBefore = userLikes[username] || 0;
+                let count = data.likeCount || 1;
+                let totalAfter = totalBefore + count;
+                userLikes[username] = totalAfter;
+
+                // 70 likes = 1 empujon
+                let pushesToAdd = Math.floor(totalAfter / 70) - Math.floor(totalBefore / 70);
+                if (pushesToAdd > 0) {
+                    let side = joinedTeam === "Rosa" ? "right" : "left";
+                    
+                    if (data.profilePictureUrl) {
+                        loadProfileImage(data.profilePictureUrl, side);
+                    }
+
+                    addPush(side, pushesToAdd);
+                    
+                    trackUserPoints(username, joinedTeam, pushesToAdd);
+                    updateTopBar();
+                }
+            }
+        }
+
+        function triggerFlagBlink(side) {
+            let id = side === 'left' ? "flagLeft" : "flagRight";
+            let el = document.getElementById(id);
+            if(!el) return;
+            el.classList.add("blink-flag");
+            setTimeout(() => {
+                el.classList.remove("blink-flag");
+            }, 1500);
+        }
+
+        /* ==================================================== 
+           LOGICA DE UNIÓN POR COMENTARIOS
+           ==================================================== */
+        // Se movió a handleChat para centralizar con TikFinity
+
+        let joinQueue = [];
+        let isNotifying = false;
+
+        function showJoinNotification(user, country) {
+            joinQueue.push({ user, country });
+            processJoinQueue();
+        }
+
+        function processJoinQueue() {
+            // Si ya hay una notificación activa o la cola está vacía, no hacer nada
+            if (isNotifying || joinQueue.length === 0) return;
+
+            isNotifying = true;
+            const nextItem = joinQueue.shift();
+            
+            const notif = document.getElementById("joinNotification");
+            const text = document.getElementById("joinNotifText");
+            if(!notif || !text) {
+                isNotifying = false;
+                return;
+            }
+
+            text.innerHTML = `<b>${nextItem.user}</b> se unió a <b>${nextItem.country}</b>`;
+            
+            // Mostrar la burbuja
+            notif.classList.add("show");
+            
+            // Tiempo que la burbuja está visible (1 segundo según pedido)
+            setTimeout(() => {
+                notif.classList.remove("show");
+                
+                // Pequeña pausa antes de mostrar la siguiente en la cola
+                setTimeout(() => {
+                    isNotifying = false;
+                    processJoinQueue();
+                }, 300);
+            }, 1000);
+        }
+
+        /* ---------------- LOGICA TAP TAP PROMO ---------------- */
+        function spawnHearts() {
+            const container = document.getElementById("tapTapPromo");
+            for(let i=0; i<6; i++) {
+                const heart = document.createElement("div");
+                heart.className = "heart-particle";
+                heart.innerHTML = "❤️";
+                heart.style.left = "50%";
+                heart.style.bottom = "20px";
+                heart.style.setProperty("--tx", (Math.random() * 100 - 50) + "px");
+                heart.style.setProperty("--ty", "-" + (Math.random() * 100 + 50) + "px");
+                container.appendChild(heart);
+                setTimeout(() => heart.remove(), 2000);
+            }
+        }
+
+        setInterval(() => {
+            const promo = document.getElementById("tapTapPromo");
+            if(!promo) return;
+            promo.classList.add("show");
+            spawnHearts();
+            setTimeout(() => {
+                promo.classList.remove("show");
+            }, 2000); // Se muestra por 2 segundos
+        }, 10000); // Cada 10 segundos
+
+        /* ==================================================== 
+           LOGICA DEL CARRUSEL DE REGALOS
+           ==================================================== */
+        const carouselImagesL = ["rose.png", "rosa.png", "rosquilla.png", "gorra.png", "corazones.png", "galaxia.png", "gatito.png"];
+        const carouselImagesR = ["tiktok.png", "collar.png", "capibara.png", "sombrero.png", "gafas.png", "tren.png", "jetprivado.png"];
+
+        function initCarousels() {
+            const carL = document.getElementById("carouselL");
+            const carR = document.getElementById("carouselR");
+            if(!carL || !carR) return;
+            
+            carL.innerHTML = "";
+            carR.innerHTML = "";
+
+            // Crear tracks para el efecto marquee
+            const trackL = document.createElement("div");
+            trackL.className = "carousel-track marquee-L";
+            const trackR = document.createElement("div");
+            trackR.className = "carousel-track marquee-R";
+
+            // Duplicar imágenes para que el scroll sea infinito y suave
+            const itemsL = [...carouselImagesL, ...carouselImagesL];
+            const itemsR = [...carouselImagesR, ...carouselImagesR];
+
+            itemsL.forEach((src) => {
+                const imgL = document.createElement("img");
+                imgL.src = src;
+                trackL.appendChild(imgL);
+            });
+
+            itemsR.forEach((src) => {
+                const imgR = document.createElement("img");
+                imgR.src = src;
+                trackR.appendChild(imgR);
+            });
+            
+            carL.appendChild(trackL);
+            carR.appendChild(trackR);
+        }
+
+        /* BOTONES DE GESTIÓN */
+        document.getElementById("fullscreenBtn").onclick = () => {
+            const container = document.getElementById("mainGameContainer");
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (container.requestFullscreen) {
+                    container.requestFullscreen();
+                } else if (container.webkitRequestFullscreen) {
+                    container.webkitRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        };
+
+        document.getElementById("resetStatsBtn").onclick = () => {
+            if(confirm("¿Seguro que quieres borrar los Goleadores del torneo actual? (El historial de copas se mantendrá)")) {
+                tournamentStats = { leaders: {} };
+                localStorage.removeItem('tournamentStats');
+                updateStatsUI();
+            }
+        };
+
+        document.getElementById("newRoundBtn").onclick = () => {
+            // Detener timer si está corriendo
+            clearTimeout(timerInt);
+            isRaceActive = false;
+            
+            // Reset de juego
+            pointsL = 0;
+            pointsR = 0;
+            pushCounter = 0;
+            targetWallX = canvas.width / 2;
+            
+            // Reiniciar timer
+            timeLeft = parseInt(document.getElementById("timerOptions").value);
+            document.getElementById("topTimer").style.color = "white";
+            updateTimerUI();
+            
+            updateTopBar();
+        };
+
+        /* BOTÓN +20 SEGUNDOS */
+        document.getElementById("addTimeBtn").onclick = () => {
+            if (isRaceActive) {
+                timeLeft += 20;
+                updateTimerUI();
+                
+                // Efecto visual al presionar
+                const btn = document.getElementById("addTimeBtn");
+                btn.style.transform = "scale(0.95)";
+                setTimeout(() => btn.style.transform = "scale(1)", 100);
+                
+                console.log("Tiempo añadido: +20s. Nuevo tiempo:", timeLeft);
+            }
+        };
+
+        // Carga inicial de datos históricos si existen
+        updateHistoricalUI();
+    </script>
+</body>
+</html>
